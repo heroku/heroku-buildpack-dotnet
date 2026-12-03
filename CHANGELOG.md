@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+
+## [v63] - 2026-12-03
+
 ### Changed
 
 - Classic Buildpack Registry releases now include the pinned amd64 .NET Cloud Native Buildpack, avoiding an external GitHub Release download during builds. ([#262](https://github.com/heroku/heroku-buildpack-dotnet/pull/262))
@@ -455,7 +458,8 @@
 
 - Initial implementation.
 
-[unreleased]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v62...main
+[unreleased]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v63...main
+[v63]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v62...v63
 [v62]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v61...v62
 [v61]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v60...v61
 [v60]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v59...v60
