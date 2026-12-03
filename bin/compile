@@ -40,6 +40,42 @@ initialize_environment() {
 	cd "${BUILD_DIR}"
 }
 
+download_and_extract_cnb() {
+	local buildpack_url="${1}"
+	local temp_dir
+	local cnb_archive
+	temp_dir=$(mktemp -d)
+	cnb_archive="${temp_dir}/$(basename "${buildpack_url}")"
+
+	# shellcheck disable=SC2310 # output::indent intentionally ignores output write failures.
+	if ! curl \
+		--location \
+		--fail \
+		--no-progress-meter \
+		--max-time 150 \
+		--retry-max-time 150 \
+		--retry 7 \
+		--retry-connrefused \
+		--connect-timeout 5 \
+		--output "${cnb_archive}" \
+		"${buildpack_url}" > >(output::indent || true) 2>&1; then
+		output::error <<-EOF
+			Error: Failed to download buildpack from GitHub:
+			${buildpack_url}
+
+			This is likely due to a network issue or a GitHub API/CDN outage.
+
+			Please try again to see if the error resolves itself.
+
+			If that doesn't help, check the status of GitHub here:
+			https://www.githubstatus.com
+		EOF
+		exit 1
+	fi
+
+	extract_cnb "${cnb_archive}"
+}
+
 configured_amd64_cnb_url() {
 	local url
 	url=$(awk -F '"' '$2 ~ /\/heroku_dotnet_linux-amd64\.cnb$/ { print $2; exit }' "${BUILDPACK_DIR}/buildpack.toml")
@@ -92,42 +128,6 @@ extract_cnb() {
 		# removing the nested prefix directories (e.g. `cnb/buildpacks/heroku_dotnet/0.1.6`)
 		tar --transform 's|^/||' --strip-components=4 -xf "${temp_dir}/blobs/sha256/${layer_digest#sha256:}" -C "${CNB_BUILDPACK_DIR}"
 	done
-}
-
-download_and_extract_cnb() {
-	local buildpack_url="${1}"
-	local temp_dir
-	local cnb_archive
-	temp_dir=$(mktemp -d)
-	cnb_archive="${temp_dir}/$(basename "${buildpack_url}")"
-
-	# shellcheck disable=SC2310 # output::indent intentionally ignores output write failures.
-	if ! curl \
-		--location \
-		--fail \
-		--no-progress-meter \
-		--max-time 150 \
-		--retry-max-time 150 \
-		--retry 7 \
-		--retry-connrefused \
-		--connect-timeout 5 \
-		--output "${cnb_archive}" \
-		"${buildpack_url}" > >(output::indent || true) 2>&1; then
-		output::error <<-EOF
-			Error: Failed to download buildpack from GitHub:
-			${buildpack_url}
-
-			This is likely due to a network issue or a GitHub API/CDN outage.
-
-			Please try again to see if the error resolves itself.
-
-			If that doesn't help, check the status of GitHub here:
-			https://www.githubstatus.com
-		EOF
-		exit 1
-	fi
-
-	extract_cnb "${cnb_archive}"
 }
 
 prepare_cnb() {
