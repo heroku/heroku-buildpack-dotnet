@@ -1,5 +1,5 @@
 # These targets are not files
-.PHONY: lint lint-scripts lint-ruby lint-python check-format check-format-shell check-format-python format format-shell format-python run-python-tests run run-vendored run-ci publish
+.PHONY: lint lint-scripts lint-ruby lint-python check-format check-format-shell check-format-python format format-shell format-python run-python-tests run run-vendored run-ci run-ci-vendored publish
 
 STACK ?= heroku-26
 FIXTURE ?= spec/fixtures/basic_web_8.0
@@ -82,10 +82,14 @@ run-ci:
 	@echo
 
 # Ubuntu 26's amd64 tar fails to extract nested directories under Apple Silicon
-# emulation; use `make run-vendored STACK=heroku-24` locally in that environment.
+# emulation; use `make <target> STACK=heroku-24` locally in that environment.
 run-vendored:
 	@echo "Running buildpack with a vendored CNB using: STACK=$(STACK) FIXTURE=$(FIXTURE)"
-	@$(MAKE) DOCKER_PLATFORM=linux/amd64 VENDORED_CNB=true run run-ci
+	@$(MAKE) DOCKER_PLATFORM=linux/amd64 VENDORED_CNB=true run
+
+run-ci-vendored:
+	@echo "Running buildpack CI scripts with a vendored CNB using: STACK=$(STACK) FIXTURE=$(FIXTURE)"
+	@$(MAKE) DOCKER_PLATFORM=linux/amd64 VENDORED_CNB=true run-ci
 
 publish:
 	@etc/publish.sh
