@@ -76,28 +76,6 @@ download_and_extract_cnb() {
 	extract_cnb "${cnb_archive}"
 }
 
-configured_amd64_cnb_url() {
-	local url
-	url=$(awk -F '"' '$2 ~ /\/heroku_dotnet_linux-amd64\.cnb$/ { print $2; exit }' "${BUILDPACK_DIR}/buildpack.toml")
-
-	if [[ ! "${url}" =~ ^https://github\.com/heroku/buildpacks-dotnet/releases/download/v[^/]+/heroku_dotnet_linux-amd64\.cnb$ ]]; then
-		output::error <<-EOF
-			Error: Unable to determine the configured .NET CNB version.
-
-			Expected an amd64 .NET CNB vendor URL in buildpack.toml.
-		EOF
-		exit 1
-	fi
-
-	printf '%s\n' "${url}"
-}
-
-cnb_url() {
-	local amd64_url
-	amd64_url=$(configured_amd64_cnb_url)
-	printf '%s/heroku_dotnet_%s-%s.cnb\n' "${amd64_url%/heroku_dotnet_linux-amd64.cnb}" "${CNB_TARGET_OS}" "${CNB_TARGET_ARCH}"
-}
-
 extract_cnb() {
 	local cnb_archive="${1}"
 	local temp_dir
@@ -133,7 +111,20 @@ extract_cnb() {
 prepare_cnb() {
 	local buildpack_url
 	local vendored_cnb
-	buildpack_url=$(cnb_url)
+	buildpack_url=$(awk -F '"' '$2 ~ /\/heroku_dotnet_linux-amd64\.cnb$/ { print $2; exit }' "${BUILDPACK_DIR}/buildpack.toml")
+
+	# This protects against an invalid buildpack descriptor and should never occur
+	# in a published buildpack.
+	if [[ ! "${buildpack_url}" =~ ^https://github\.com/heroku/buildpacks-dotnet/releases/download/v[^/]+/heroku_dotnet_linux-amd64\.cnb$ ]]; then
+		output::error <<-EOF
+			Error: Unable to determine the configured .NET CNB version.
+
+			Expected an amd64 .NET CNB vendor URL in buildpack.toml.
+		EOF
+		exit 1
+	fi
+
+	buildpack_url="${buildpack_url%/heroku_dotnet_linux-amd64.cnb}/heroku_dotnet_${CNB_TARGET_OS}-${CNB_TARGET_ARCH}.cnb"
 	vendored_cnb="${BUILDPACK_DIR}/vendor/dotnet-cnb/$(basename "${buildpack_url}")"
 
 	if [[ -f "${vendored_cnb}" ]]; then
