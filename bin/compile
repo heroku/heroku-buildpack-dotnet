@@ -7,8 +7,6 @@ set -euo pipefail
 BUILD_DIR="${1}"
 ENV_DIR="${3}"
 
-DOTNET_CNB_VERSION="1.3.0"
-
 BUILDPACK_DIR=$(cd "$(dirname "$(dirname "${BASH_SOURCE[0]}")")" && pwd)
 
 source "${BUILDPACK_DIR:?}/lib/output.sh"
@@ -43,42 +41,24 @@ initialize_environment() {
 }
 
 download_and_extract_cnb() {
-	local buildpack_url="https://github.com/heroku/buildpacks-dotnet/releases/download/v${DOTNET_CNB_VERSION}/heroku_dotnet_${CNB_TARGET_OS}-${CNB_TARGET_ARCH}.cnb"
+	local buildpack_url="${1}"
 	local temp_dir
+	local cnb_archive
 	temp_dir=$(mktemp -d)
-	# Download the CNB, modifying file paths to remove leading '/' during extraction
+	cnb_archive="${temp_dir}/$(basename "${buildpack_url}")"
 
-	# Temporarily disable 'set -e' to prevent immediate exit on error.
-	set +e
-
-	# shellcheck disable=SC2310
-	{
-		curl \
-			--location \
-			--fail \
-			--no-progress-meter \
-			--max-time 150 \
-			--retry-max-time 150 \
-			--retry 7 \
-			--retry-connrefused \
-			--connect-timeout 5 \
-			"${buildpack_url}" \
-			| tar \
-				--transform 's|^/||' \
-				--extract \
-				--directory "${temp_dir}" \
-				2> >(grep -v -F -e "This does not look like a tar archive" -e "Exiting with failure status" >&2 || true)
-
-		# Capture the exit codes immediately.
-		# PIPESTATUS[0] is curl, PIPESTATUS[1] is tar.
-		declare -a statuses=("${PIPESTATUS[@]}")
-	} > >(output::indent || true) 2>&1
-
-	# Re-enable exit on error
-	set -e
-
-	# Handle errors separately.
-	if [[ "${statuses[0]}" -ne 0 ]]; then
+	# shellcheck disable=SC2310 # output::indent intentionally ignores output write failures.
+	if ! curl \
+		--location \
+		--fail \
+		--no-progress-meter \
+		--max-time 150 \
+		--retry-max-time 150 \
+		--retry 7 \
+		--retry-connrefused \
+		--connect-timeout 5 \
+		--output "${cnb_archive}" \
+		"${buildpack_url}" > >(output::indent || true) 2>&1; then
 		output::error <<-EOF
 			Error: Failed to download buildpack from GitHub:
 			${buildpack_url}
@@ -91,12 +71,21 @@ download_and_extract_cnb() {
 			https://www.githubstatus.com
 		EOF
 		exit 1
-	elif [[ "${statuses[1]}" -ne 0 ]]; then
+	fi
+
+	extract_cnb "${cnb_archive}"
+}
+
+extract_cnb() {
+	local cnb_archive="${1}"
+	local temp_dir
+	temp_dir=$(mktemp -d)
+
+	if ! tar --transform 's|^/||' --extract --file "${cnb_archive}" --directory "${temp_dir}"; then
 		output::error <<-EOF
 			Error: Failed to extract buildpack archive.
 
-			The buildpack archive downloaded successfully, but the data appears
-			to be corrupted (tar exit code: ${statuses[1]}).
+			The buildpack archive data appears to be corrupted.
 
 			Please try again to see if the error resolves itself. If the issue
 			persists, file an issue here:
@@ -117,6 +106,32 @@ download_and_extract_cnb() {
 		# removing the nested prefix directories (e.g. `cnb/buildpacks/heroku_dotnet/0.1.6`)
 		tar --transform 's|^/||' --strip-components=4 -xf "${temp_dir}/blobs/sha256/${layer_digest#sha256:}" -C "${CNB_BUILDPACK_DIR}"
 	done
+}
+
+prepare_cnb() {
+	local buildpack_url
+	local vendored_cnb
+	buildpack_url=$(awk -F '"' '$2 ~ /\/heroku_dotnet_linux-amd64\.cnb$/ { print $2; exit }' "${BUILDPACK_DIR}/buildpack.toml")
+
+	# This protects against an invalid buildpack descriptor and should never occur
+	# in a published buildpack.
+	if [[ ! "${buildpack_url}" =~ ^https://github\.com/heroku/buildpacks-dotnet/releases/download/v[^/]+/heroku_dotnet_linux-amd64\.cnb$ ]]; then
+		output::error <<-EOF
+			Error: Unable to determine the configured .NET CNB version.
+
+			Expected an amd64 .NET CNB vendor URL in buildpack.toml.
+		EOF
+		exit 1
+	fi
+
+	buildpack_url="${buildpack_url%/heroku_dotnet_linux-amd64.cnb}/heroku_dotnet_${CNB_TARGET_OS}-${CNB_TARGET_ARCH}.cnb"
+	vendored_cnb="${BUILDPACK_DIR}/vendor/dotnet-cnb/$(basename "${buildpack_url}")"
+
+	if [[ -f "${vendored_cnb}" ]]; then
+		extract_cnb "${vendored_cnb}"
+	else
+		download_and_extract_cnb "${buildpack_url}"
+	fi
 }
 
 # Function to format CNB output, rewriting section prefixes to classic
@@ -211,7 +226,7 @@ process_env_files() {
 }
 
 initialize_environment
-download_and_extract_cnb
+prepare_cnb
 run_build
 remove_non_launch_layers
 process_env_files

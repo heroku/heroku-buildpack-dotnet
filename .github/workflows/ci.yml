@@ -81,3 +81,5 @@ jobs:
         run: make run-python-tests
       - name: Run buildpack using default app fixture
         run: make run
+      - name: Run buildpack with vendored CNB
+        run: make run-vendored

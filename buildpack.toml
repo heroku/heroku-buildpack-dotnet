@@ -1,6 +1,10 @@
 [buildpack]
 name = ".NET"
 
+[[publish.Vendor]]
+url = "https://github.com/heroku/buildpacks-dotnet/releases/download/v1.3.0/heroku_dotnet_linux-amd64.cnb"
+dir = "vendor/dotnet-cnb"
+
 [publish.Ignore]
 files = [
   ".github/",
