@@ -1,11 +1,16 @@
 # These targets are not files
-.PHONY: lint lint-scripts lint-ruby lint-python check-format check-format-shell check-format-python format format-shell format-python run-python-tests run run-ci publish
+.PHONY: lint lint-scripts lint-ruby lint-python check-format check-format-shell check-format-python format format-shell format-python run-python-tests run run-vendored run-ci publish
 
 STACK ?= heroku-26
 FIXTURE ?= spec/fixtures/basic_web_8.0
+DOCKER_PLATFORM ?=
+VENDORED_CNB ?= false
+VENDORED_CNB_URL := $(shell awk -F '"' '/heroku_dotnet_linux-amd64.cnb/ {print $$2; exit}' buildpack.toml)
+VENDORED_CNB_FILE := $(notdir $(VENDORED_CNB_URL))
 
 # Converts a stack name of `heroku-NN` to its build Docker image tag of `heroku/heroku:NN-build`.
 STACK_IMAGE_TAG := heroku/$(subst -,:,$(STACK))-build
+DOCKER_PLATFORM_ARG := $(if $(DOCKER_PLATFORM),--platform $(DOCKER_PLATFORM))
 
 lint: lint-scripts check-format lint-ruby lint-python
 
@@ -40,10 +45,11 @@ run-python-tests:
 
 run:
 	@echo "Running buildpack using: STACK=$(STACK) FIXTURE=$(FIXTURE)"
-	@docker run --rm -v $(PWD):/src:ro --tmpfs /app -e "HOME=/app" -e "STACK=$(STACK)" "$(STACK_IMAGE_TAG)" \
+	@docker run --rm $(DOCKER_PLATFORM_ARG) -v $(PWD):/src:ro --tmpfs /app -e "HOME=/app" -e "STACK=$(STACK)" "$(STACK_IMAGE_TAG)" \
 		bash -euo pipefail -c '\
 			mkdir /tmp/buildpack /tmp/build /tmp/cache /tmp/env; \
-			cp -r /src/{bin,lib,vendor} /tmp/buildpack; \
+			cp -r /src/{bin,lib,vendor,buildpack.toml} /tmp/buildpack; \
+			if [[ "$(VENDORED_CNB)" == "true" ]]; then mkdir -p /tmp/buildpack/vendor/dotnet-cnb && curl --location --fail --no-progress-meter --output "/tmp/buildpack/vendor/dotnet-cnb/$(VENDORED_CNB_FILE)" "$(VENDORED_CNB_URL)"; fi; \
 			cp -rT /src/$(FIXTURE) /tmp/build; \
 			cd /tmp/buildpack; \
 			unset $$(printenv | cut -d '=' -f 1 | grep -vE "^(HOME|LANG|PATH|STACK)$$"); \
@@ -59,10 +65,11 @@ run:
 
 run-ci:
 	@echo "Running buildpack CI scripts using: STACK=$(STACK) FIXTURE=$(FIXTURE)"
-	@docker run --rm -v $(PWD):/src:ro --tmpfs /app -e "HOME=/app" -e "STACK=$(STACK)" "$(STACK_IMAGE_TAG)" \
+	@docker run --rm $(DOCKER_PLATFORM_ARG) -v $(PWD):/src:ro --tmpfs /app -e "HOME=/app" -e "STACK=$(STACK)" "$(STACK_IMAGE_TAG)" \
 		bash -euo pipefail -c '\
 			mkdir /tmp/buildpack /tmp/build /tmp/cache /tmp/env; \
-			cp -r /src/{bin,lib,vendor} /tmp/buildpack; \
+			cp -r /src/{bin,lib,vendor,buildpack.toml} /tmp/buildpack; \
+			if [[ "$(VENDORED_CNB)" == "true" ]]; then mkdir -p /tmp/buildpack/vendor/dotnet-cnb && curl --location --fail --no-progress-meter --output "/tmp/buildpack/vendor/dotnet-cnb/$(VENDORED_CNB_FILE)" "$(VENDORED_CNB_URL)"; fi; \
 			cp -rT /src/$(FIXTURE) /tmp/build; \
 			cd /tmp/buildpack; \
 			unset $$(printenv | cut -d '=' -f 1 | grep -vE "^(HOME|LANG|PATH|STACK)$$"); \
@@ -73,6 +80,12 @@ run-ci:
 			echo -e "\nTest compilation and execution successful!"; \
 		'
 	@echo
+
+# Ubuntu 26's amd64 tar fails to extract nested directories under Apple Silicon
+# emulation; use `make run-vendored STACK=heroku-24` locally in that environment.
+run-vendored:
+	@echo "Running buildpack with a vendored CNB using: STACK=$(STACK) FIXTURE=$(FIXTURE)"
+	@$(MAKE) DOCKER_PLATFORM=linux/amd64 VENDORED_CNB=true run run-ci
 
 publish:
 	@etc/publish.sh

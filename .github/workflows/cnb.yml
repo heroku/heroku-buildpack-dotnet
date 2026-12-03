@@ -39,8 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
         run: |
-          # Get the currently pinned version
-          previous_version=$(awk -F'"' '/DOTNET_CNB_VERSION=/ {print $2}' bin/compile)
+          # Get the currently pinned version from the vendored amd64 CNB URL.
+          previous_version=$(awk -F'"' '/heroku_dotnet_linux-amd64.cnb/ {sub(/^.*\/v/, "", $2); sub(/\/.*$/, "", $2); print $2; exit}' buildpack.toml)
 
           # Get all releases sorted by creation date
           releases=$(gh release list --repo heroku/buildpacks-dotnet --limit 100 --json tagName --jq '.[].tagName' | tac)
@@ -70,8 +70,8 @@ jobs:
           RELEASE_NOTES=$(gh release view "v$next_release" --repo heroku/buildpacks-dotnet --json body --jq .body)
           SAFE_NOTES=$(echo "$RELEASE_NOTES" | awk '/^### / {p=1} p {print}' | sed '/^## /,$d')
 
-          # Update bin/compile
-          sed -i "s/DOTNET_CNB_VERSION=\".*\"/DOTNET_CNB_VERSION=\"$next_release\"/" bin/compile
+          # Update the vendored amd64 CNB URL, which is also the runtime fallback source.
+          sed -i "s|/releases/download/v[^\"]*/heroku_dotnet_linux-amd64.cnb|/releases/download/v$next_release/heroku_dotnet_linux-amd64.cnb|" buildpack.toml
 
           # Update CHANGELOG.md: insert the notes under the "## [Unreleased]" heading,
           # collapsing any blank lines already sitting beneath it down to a single one so
