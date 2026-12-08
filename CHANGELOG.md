@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+
+## [v64] - 2026-12-08
+
 ### Changed
 
 - Updated libcnb to 0.32.2, which fixes events emitted by `on_error` being dropped from traces. ([#500](https://github.com/heroku/buildpacks-dotnet/pull/500))
@@ -465,7 +468,8 @@
 
 - Initial implementation.
 
-[unreleased]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v63...main
+[unreleased]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v64...main
+[v64]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v63...v64
 [v63]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v62...v63
 [v62]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v61...v62
 [v61]: https://github.com/heroku/heroku-buildpack-dotnet/compare/v60...v61
